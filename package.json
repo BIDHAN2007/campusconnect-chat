@@ -2,7 +2,7 @@
   "name": "chat-service",
   "version": "1.0.0",
   "private": true,
-  "description": "CampusConnect Socket.IO chat service (dual-driver SQLite/PostgreSQL)",
+  "description": "CampusConnect Socket.IO chat mini-service (port 3003)",
   "scripts": {
     "dev": "bun --hot index.ts",
     "start": "bun index.ts"
