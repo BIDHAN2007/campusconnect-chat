@@ -1,0 +1,6 @@
+node_modules
+.env
+.env.*
+*.log
+seed-dms.ts
+test-dm.ts
