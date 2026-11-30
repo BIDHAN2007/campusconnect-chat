@@ -139,11 +139,12 @@ function buildPgPoolConfig(connectionString: string): pg.PoolConfig {
     }
   }
 
+  const maxPool = Math.max(1, Number(process.env.CHAT_DB_POOL_MAX || 4));
   return {
     connectionString: finalUrl,
     ...(ssl !== undefined ? { ssl } : {}),
-    max: 10,
-    idleTimeoutMillis: 30_000,
+    max: Number.isFinite(maxPool) ? maxPool : 4,
+    idleTimeoutMillis: 15_000,
     connectionTimeoutMillis: 10_000,
   };
 }
