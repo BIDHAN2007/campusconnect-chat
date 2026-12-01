@@ -383,10 +383,11 @@ function onlineUsers(groupId: string): string[] {
   return m ? [...m.keys()] : [];
 }
 
-function emitPresence(io: Server, groupId: string): void {
+function emitPresence(io: Server, groupId: string, memberCount?: number): void {
   io.to(roomFor(groupId)).emit('presence:update', {
     groupId,
     online: onlineUsers(groupId),
+    ...(memberCount !== undefined ? { memberCount } : {}),
   });
 }
 
@@ -754,8 +755,8 @@ io.on('connection', (socket: Socket) => {
 
     const memberCount = (await db.getOne<{ c: number }>(SQL.memberCount, [groupId]))?.c ?? undefined;
     socket.emit('group:joined', { groupId, memberCount });
-    // Presence for everyone (including the joiner, so they get the current list)
-    emitPresence(io, groupId);
+    // Presence for everyone (including the joiner, so they get the current list + member count)
+    emitPresence(io, groupId, memberCount);
     if (firstJoin) console.log(`[chat] user=${user.id} joined group=${groupId}`);
     if (typeof ack === 'function') ack({ groupId, memberCount });
   });
@@ -895,6 +896,36 @@ io.on('connection', (socket: Socket) => {
     });
     console.log(`[chat] message ${messageId} deleted by user=${user.id}`);
   });
+
+  // ---- group:refresh (broadcast membership/role changes to room) ----
+  onAsync(
+    socket,
+    'group:refresh',
+    async (payload: { groupId?: string; removedUserId?: string }) => {
+      const groupId = payload?.groupId;
+      if (typeof groupId !== 'string' || !groupId) return sendError('groupId is required');
+      const wasInRoom = socket.data.groups.has(groupId);
+      const membership = await activeMembership(groupId, user.id);
+      if (!membership && !wasInRoom) {
+        return sendError('You are not an active member of this group');
+      }
+      const memberCount = (await db.getOne<{ c: number }>(SQL.memberCount, [groupId]))?.c ?? undefined;
+      if (typeof payload?.removedUserId === 'string' && payload.removedUserId) {
+        const removedId = payload.removedUserId;
+        const m = presence.get(groupId);
+        if (m && m.has(removedId)) {
+          m.delete(removedId);
+          if (m.size === 0) presence.delete(groupId);
+        }
+        emitPresence(io, groupId, memberCount);
+      }
+      io.to(roomFor(groupId)).emit('group:updated', {
+        groupId,
+        memberCount,
+        removedUserId: typeof payload?.removedUserId === 'string' ? payload.removedUserId : undefined,
+      });
+    }
+  );
 
   // ---- group:leave ----
   socket.on('group:leave', (payload: { groupId?: string }) => {
